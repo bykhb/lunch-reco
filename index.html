@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>점심 메뉴 추천 시스템</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <script src="config.js"></script>
+    <script src="google-sheets-service.js"></script>
+    <script src="map-api-service.js"></script>
+    <script src="location-service.js"></script>
+    <script src="chatgpt-service.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <div class="header-content">
+                <h1><i class="fas fa-utensils"></i> 점심 메뉴 추천</h1>
+                <p>당신의 점심 기록을 분석해서 최적의 메뉴를 추천해드립니다</p>
+            </div>
+        </header>
+
+        <div class="main-content">
+            <div class="chat-container">
+                <div class="chat-header">
+                    <h2><i class="fas fa-robot"></i> AI 메뉴 추천 어시스턴트</h2>
+                    <div class="stats">
+                        <span id="total-meals">총 식사 기록: 0개</span>
+                        <span id="unique-dishes">고유 메뉴: 0개</span>
+                        <span id="api-status" class="api-status">🔄 API 연결 확인중...</span>
+                    </div>
+                </div>
+                
+                <div class="chat-messages" id="chatMessages">
+                    <div class="message bot-message">
+                        <div class="message-avatar">
+                            <i class="fas fa-robot"></i>
+                        </div>
+                        <div class="message-content">
+                            <p>안녕하세요! AI 기반 점심 메뉴 추천 시스템입니다. 🤖🍽️</p>
+                            <p>저는 당신의 식사 기록과 현재 위치를 분석하여 개인화된 추천을 제공합니다!</p>
+                            <p>다음과 같은 질문을 해보세요:</p>
+                            <ul>
+                                <li>"오늘 점심 뭐 먹을까?"</li>
+                                <li>"근처에 어떤 맛집이 있어?"</li>
+                                <li>"새로운 메뉴 추천해줘"</li>
+                                <li>"내 식사 패턴 분석해줘"</li>
+                                <li>"건강한 메뉴 추천해줘"</li>
+                            </ul>
+                            <p><small>💡 위치 권한을 허용하시면 주변 맛집 정보도 함께 추천해드려요!</small></p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="chat-input-container">
+                    <div class="chat-input">
+                        <input type="text" id="messageInput" placeholder="메뉴 추천을 요청해보세요...">
+                        <button id="sendButton">
+                            <i class="fas fa-paper-plane"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar">
+                <div class="user-profile-section">
+                    <h3><i class="fas fa-user"></i> 사용자 프로필</h3>
+                    <div class="user-input-container">
+                        <input type="text" id="userNameInput" placeholder="이름을 입력하세요 (예: 김민수)">
+                        <button id="setUserButton" class="user-btn">
+                            <i class="fas fa-check"></i> 설정
+                        </button>
+                    </div>
+                    <div id="userStatus" class="user-status">
+                        <small>이름을 입력하면 개인 식사 기록을 확인할 수 있어요!</small>
+                    </div>
+                    <div id="currentUser" class="current-user" style="display: none;">
+                        <div class="user-info">
+                            <strong><i class="fas fa-user-circle"></i> <span id="displayUserName"></span></strong>
+                            <button id="changeUserButton" class="change-user-btn">변경</button>
+                        </div>
+                        <div class="user-quick-stats">
+                            <div class="quick-stat">
+                                <span class="stat-number" id="userTotalMeals">0</span>
+                                <span class="stat-label">총 식사</span>
+                            </div>
+                            <div class="quick-stat">
+                                <span class="stat-number" id="userFavoriteDish">-</span>
+                                <span class="stat-label">최애 메뉴</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="location-section">
+                    <h3><i class="fas fa-map-marker-alt"></i> 현재 위치</h3>
+                    <button id="getLocationButton" class="location-btn">
+                        <i class="fas fa-crosshairs"></i> 내 위치 찾기
+                    </button>
+                    <div id="locationStatus" class="location-status"></div>
+                    <div id="currentLocation" class="current-location">
+                        <small>위치를 확인하여 주변 맛집을 추천받으세요!</small>
+                    </div>
+                </div>
+
+                <div class="nearby-restaurants">
+                    <h3><i class="fas fa-store"></i> 주변 맛집</h3>
+                    <div id="restaurantsList" class="restaurants-list">
+                        <p class="no-data">위치를 확인해주세요</p>
+                    </div>
+                </div>
+
+                <div class="data-upload">
+                    <h3><i class="fas fa-upload"></i> 데이터 연결</h3>
+                    
+                    <!-- Google Sheets Direct Connection -->
+                    <div class="upload-option">
+                        <h4><i class="fab fa-google"></i> Google Sheets 직접 연결</h4>
+                        <div class="sheets-input-container">
+                            <input type="url" id="sheetsUrlInput" placeholder="Google Sheets URL 또는 ID 입력">
+                            <button id="loadSheetsButton" class="sheets-btn">
+                                <i class="fas fa-link"></i> 연결
+                            </button>
+                        </div>
+                        <div id="sheetsStatus" class="upload-status"></div>
+                        <details class="help-section">
+                            <summary>🔗 Google Sheets 연결 방법</summary>
+                            <div class="help-content">
+                                <ol>
+                                    <li>Google Sheets에서 '공유' 클릭</li>
+                                    <li>'링크가 있는 모든 사용자' 선택</li>
+                                    <li>링크 복사해서 위에 붙여넣기</li>
+                                    <li>'연결' 버튼 클릭</li>
+                                </ol>
+                                <p><small>💡 예상 형식: 날짜, 요일, 이름, 식당</small></p>
+                            </div>
+                        </details>
+                    </div>
+
+                    <!-- File Upload Option -->
+                    <div class="upload-option">
+                        <h4><i class="fas fa-file-csv"></i> CSV 파일 업로드</h4>
+                        <p>Google Sheets에서 CSV로 다운로드한 파일</p>
+                        <input type="file" id="fileInput" accept=".csv,.txt,.tsv" style="display: none;">
+                        <button id="uploadButton" class="upload-btn">
+                            <i class="fas fa-file-upload"></i> 파일 선택
+                        </button>
+                        <div id="uploadStatus" class="upload-status"></div>
+                        <details class="help-section">
+                            <summary>📋 CSV 내보내기 방법</summary>
+                            <div class="help-content">
+                                <ol>
+                                    <li>Google Sheets에서 파일 > 다운로드</li>
+                                    <li>'쉼표로 구분된 값(.csv)' 선택</li>
+                                    <li>다운로드된 파일을 여기에 업로드</li>
+                                </ol>
+                            </div>
+                        </details>
+                    </div>
+                </div>
+
+                <div class="recent-meals">
+                    <h3><i class="fas fa-history"></i> <span id="mealsTitle">최근 식사</span></h3>
+                    <div class="meals-filter">
+                        <button id="showAllMeals" class="filter-btn active">전체</button>
+                        <button id="showUserMeals" class="filter-btn" disabled>내 기록</button>
+                    </div>
+                    <div id="recentMealsList" class="meals-list">
+                        <p class="no-data">데이터를 업로드해주세요</p>
+                    </div>
+                    <div id="userMealStats" class="user-meal-stats" style="display: none;">
+                        <h4>📊 나의 식사 패턴</h4>
+                        <div class="pattern-stats">
+                            <div class="pattern-item">
+                                <span class="pattern-label">가장 자주 먹는 요일:</span>
+                                <span id="favoriteDay" class="pattern-value">-</span>
+                            </div>
+                            <div class="pattern-item">
+                                <span class="pattern-label">최근 30일 식사 횟수:</span>
+                                <span id="monthlyCount" class="pattern-value">-</span>
+                            </div>
+                            <div class="pattern-item">
+                                <span class="pattern-label">다양성 점수:</span>
+                                <span id="diversityScore" class="pattern-value">-</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="analytics">
+                    <h3><i class="fas fa-chart-pie"></i> 분석</h3>
+                    <div class="analytics-content">
+                        <div class="stat-item">
+                            <span class="stat-label">가장 자주 먹는 메뉴:</span>
+                            <span id="mostFrequent" class="stat-value">-</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">최근 일주일 메뉴 수:</span>
+                            <span id="weeklyCount" class="stat-value">-</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">평균 주간 식사 횟수:</span>
+                            <span id="avgWeekly" class="stat-value">-</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
